@@ -24,7 +24,8 @@ nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}button[aria-pressed=true
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(340px,92vw)}
 .head{display:flex;gap:10px;justify-content:space-between;align-items:start;flex-wrap:wrap}
 </style>
-<style>.pw{display:flex;gap:6px}.pw input{flex:1}img.bukti{max-width:100%;border-radius:8px}dialog{max-height:90vh}</style>
+<style>.pw{display:flex;gap:6px}.pw input{flex:1}img.bukti{max-width:100%;border-radius:8px}dialog{max-height:90vh}.bagi{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.bagi a{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:inherit;text-decoration:none}
+@media print{:root{--bg:#fff;--card:#fff;--ink:#000;--mute:#333;--line:#bbb;--accent:#000;--warn:#000;--soft:#ddd}nav,.bagi,form,button,input,select,dialog,#status,#kanan{display:none!important}.card{break-inside:auto}.scroll{overflow:visible}th,td{white-space:normal;font-size:10px;padding:3px}}</style>
 </head>
 <body>
 <main>
@@ -46,7 +47,7 @@ const tgl=d=>d.split('-').reverse().join('/');
 const BULAN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const KEGUNAAN={tabungan:'Menabung bersama',kas:'Uang kas',duka:'Uang duka',kado:'Uang kado',custom:'Lainnya (tulis sendiri)'};
 const RANK={1:'Rank 1 · pengelola',2:'Rank 2 · lihat semua',3:'Rank 3 · anggota'};
-let token=sessionStorage.getItem('token'),S=null,tab='',mulai='anggota',bulan=today.slice(0,7),sibuk=false;
+let token=sessionStorage.getItem('token'),grupDipilih=sessionStorage.getItem('grup')||'',S=null,tab='',mulai='anggota',bulan=today.slice(0,7),sibuk=false;
 $('tahun').textContent=now.getFullYear();$('pemilik').textContent=CFG.pemilik;
 
 // teks selalu aman: tidak pernah dibaca sebagai HTML
@@ -68,10 +69,10 @@ function dialog(teks,{satu,foto}={}){return new Promise(ok=>{const d=$('dlg');$(
   $('tidak').hidden=!!satu;$('ya').textContent=satu?'Tutup':'Ya';d.onclose=()=>ok(d.returnValue==='ya');d.showModal()})}
 
 async function api(body){
-  const r=await fetch(CFG.apiUrl,{method:'POST',body:JSON.stringify({...body,token})});
+  const r=await fetch(CFG.apiUrl,{method:'POST',body:JSON.stringify({grupDipilih,...body,token})});
   const j=await r.json();
   if(!j.ok){const e=new Error(j.error);e.kode=j.kode;throw e}return j}
-function keluar(pesan){token=null;S=null;tab='';sessionStorage.clear();$('status').textContent=pesan||'';gambar()}
+function keluar(pesan){grupDipilih='';token=null;S=null;tab='';sessionStorage.clear();$('status').textContent=pesan||'';gambar()}
 const gagal=e=>{if(e.kode==='sesi')keluar(e.message);else $('status').textContent=e.message==='Failed to fetch'?'Tidak bisa menghubungi server. Cek config.js dan koneksi.':e.message};
 async function kirim(body,konfirmasi,sukses){
   if(sibuk)return;
@@ -80,11 +81,11 @@ async function kirim(body,konfirmasi,sukses){
   try{
     const j=await api(body);
     if(j.token){token=j.token;sessionStorage.setItem('token',token);tab=''}
-    S=j.state;try{sessionStorage.setItem('data',JSON.stringify(S))}catch(e){}
+    S=j.state;grupDipilih=S.grup;sessionStorage.setItem('grup',S.grup);try{sessionStorage.setItem('data',JSON.stringify(S))}catch(e){}
     $('status').textContent=sukses||'';
     // muat di belakang layar: jangan hapus isian yang sedang diketik
     if(!(body.op==='muat'&&document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))gambar();
-    if(j.hasil&&j.hasil.rahasia)await dialog('ID rahasia untuk '+j.hasil.nama+':\n\n'+j.hasil.rahasia+'\n\nKode grup: '+S.grup+'\n\nBerikan hanya ke orangnya.',{satu:true});
+    if(j.hasil&&j.hasil.rahasia)await dialog('ID rahasia untuk '+j.hasil.nama+':\n\n'+j.hasil.rahasia+'\n\nKode grup: '+S.kode+'\n\nBerikan hanya ke orangnya.',{satu:true});
     return true;
   }catch(e){gagal(e)}finally{sibuk=false}
 }
@@ -116,24 +117,30 @@ const tombolFoto=(tabel,o)=>o.adaFoto?h('button',{class:'sm',onclick:()=>lihatFo
 function halamanMasuk(){
   const f=h('form',{class:'form'});
   if(mulai==='anggota'){
-    const[a,g]=input('Kode grup',{required:'',maxlength:6,autocapitalize:'characters'}),[b,r]=sandi('ID rahasia',{required:'',maxlength:12});
+    const[a,g]=input('Kode grup',{required:'',maxlength:12,autocapitalize:'characters'}),[b,r]=sandi('ID rahasia',{required:'',maxlength:12});
     f.append(a,b,h('button',{class:'pri'},'Masuk'));
     f.onsubmit=e=>{e.preventDefault();kirim({op:'masuk',peran:'anggota',grup:g.value,rahasia:r.value})};
+  }else if(mulai==='pemantau'){
+    const[a,u]=input('Username',{required:'',maxlength:20,autocomplete:'username'}),[b,p]=sandi('Kata sandi',{required:'',minlength:8,autocomplete:'current-password'});
+    f.append(a,b,h('button',{class:'pri',value:'masuk'},'Masuk'),h('button',{value:'daftar'},'Daftar akun pemantau baru'),h('div',{class:'mute'},''));
+    f.onsubmit=e=>{e.preventDefault();
+      if(e.submitter.value==='daftar')kirim({op:'daftarPemantau',user:u.value,pass:p.value},'Daftarkan akun pemantau "'+u.value+'"?','Akun dibuat. Sambungkan grup di bawah.');
+      else kirim({op:'masuk',peran:'pemantau',user:u.value,pass:p.value})};
   }else if(mulai==='pengelola'){
     const[a,u]=input('Username',{required:'',maxlength:20,autocomplete:'username'}),[b,p]=sandi('Kata sandi',{required:'',autocomplete:'current-password'});
-    f.append(a,b,h('button',{class:'pri'},'Masuk'),h('div',{class:'mute'},'Lupa sandi? Hubungi pemilik website.'));
+    f.append(a,b,h('button',{class:'pri'},'Masuk'),h('div',{class:'mute'},'Lupa sandi? Hayolohhh'));
     f.onsubmit=e=>{e.preventDefault();kirim({op:'masuk',peran:'pengelola',user:u.value,pass:p.value})};
   }else{
     const[j,jenis]=pilih('Kegunaan',Object.entries(KEGUNAAN)),[k,custom]=input('Nama kegunaan',{maxlength:30,placeholder:'Contoh: Iuran arisan'});
-    const[d,g]=input('Nama grup',{required:'',maxlength:40}),[a,u]=input('Username',{required:'',maxlength:20,autocomplete:'username'});
+    const[d,g]=input('Nama grup',{required:'',maxlength:40}),[kg,kode]=input('Kode grup buatanmu (4-12 huruf/angka)',{required:'',minlength:4,maxlength:12,placeholder:'Contoh: KELAS7A',autocapitalize:'characters'}),[a,u]=input('Username',{required:'',maxlength:20,autocomplete:'username'});
     const[b,p]=sandi('Kata sandi (minimal 8)',{required:'',minlength:8,autocomplete:'new-password'}),[c,p2]=sandi('Ulangi kata sandi',{required:''});
     k.hidden=true;jenis.onchange=()=>k.hidden=jenis.value!=='custom';
-    f.append(j,k,d,a,b,c,h('button',{class:'pri'},'Daftar'));
+    f.append(j,k,d,kg,a,b,c,h('button',{class:'pri'},'Daftar'));
     f.onsubmit=e=>{e.preventDefault();
       if(p.value!==p2.value){$('status').textContent='Kata sandi tidak sama.';return}
-      kirim({op:'daftar',jenis:jenis.value,namaJenis:custom.value,namaGrup:g.value,user:u.value,pass:p.value},'Daftarkan grup "'+g.value+'" ('+(jenis.value==='custom'?custom.value:KEGUNAAN[jenis.value])+')?','Pendaftaran berhasil. Tambahkan anggota di menu Kelola.')};
+      kirim({op:'daftar',jenis:jenis.value,namaJenis:custom.value,namaGrup:g.value,kode:kode.value,user:u.value,pass:p.value},'Daftarkan grup "'+g.value+'" ('+(jenis.value==='custom'?custom.value:KEGUNAAN[jenis.value])+')?','Pendaftaran berhasil. Tambahkan anggota di menu Kelola.')};
   }
-  return[h('nav',{},[['anggota','Masuk anggota'],['pengelola','Masuk pengelola'],['daftar','Daftar pengelola']].map(([v,t])=>h('button',{'aria-pressed':String(mulai===v),onclick:()=>{mulai=v;$('status').textContent='';gambar()}},t))),h('div',{class:'card'},f)];
+  return[h('nav',{},[['anggota','Masuk anggota'],['pengelola','Masuk pengelola'],['pemantau','Pemantau'],['daftar','Daftar pengelola']].map(([v,t])=>h('button',{'aria-pressed':String(mulai===v),onclick:()=>{mulai=v;$('status').textContent='';gambar()}},t))),h('div',{class:'card'},f)];
 }
 
 // form setoran / pembayaran / penarikan
@@ -206,7 +213,19 @@ function tabPengeluaran(){
       ...(bos?[h('button',{class:'sm',onclick:()=>kirim({op:'hapusPengeluaran',id:p.id},'Hapus pengeluaran '+rp(p.amount)+' "'+p.note+'"?','Dihapus.')},'Hapus')]:[])])))];
 }
 
+function statusBayar(){
+  const periode=BULAN[Number(bulan.slice(5))-1]+' '+bulan.slice(0,4);
+  const nilai=S.anggota.map(a=>{const tunggu=S.transaksi.some(t=>t.memberId===a.id&&t.status==='menunggu'&&t.type==='setor'&&t.date.startsWith(bulan)),v=total('setor',bulan,a.id);
+    return{a,v,s:v?'Sudah bayar':tunggu?'Menunggu persetujuan':'Belum bayar'}});
+  const n=x=>nilai.filter(r=>r.s===x).length,urutan=['Belum bayar','Menunggu persetujuan','Sudah bayar'];
+  nilai.sort((x,y)=>urutan.indexOf(x.s)-urutan.indexOf(y.s));
+  return card('Status pembayaran '+periode,h('p',{},n('Belum bayar')+' belum bayar · '+n('Menunggu persetujuan')+' menunggu · '+n('Sudah bayar')+' sudah bayar'),
+    h('p',{class:'mute'},'Ganti bulan lewat pilihan bulan di atas.'),
+    tabel(['Nama','Status','Bayar '+periode,'Total bayar'],nilai.map(r=>[r.a.nama,h('td',{class:r.v?'disetujui':'menunggu'},r.s),rp(r.v),rp(total('setor','',r.a.id))])));
+}
+
 function tabAnggota(){
+  if(!tabungan())return statusBayar();
   return card('Anggota',tabel(['Nama',...(tabungan()?['Setor bulan ini','Saldo','Target','Progres']:['Status bulan ini','Bayar bulan ini','Total bayar'])],
     S.anggota.map(a=>{const v=total('setor',bulan,a.id);return tabungan()?[a.nama,rp(v),rp(saldo(a.id)),a.target?rp(a.target):'–',a.target?persen(a)+'%':'–']
       :[a.nama,h('td',{class:v?'disetujui':'menunggu'},v?'Sudah':'Belum'),rp(v),rp(total('setor','',a.id))]})));
@@ -214,7 +233,7 @@ function tabAnggota(){
 
 function tabKelola(){
   const baru=h('input',{placeholder:'Nama anggota baru',maxlength:40,'aria-label':'Nama anggota baru'});
-  return card('Kelola anggota',h('p',{class:'mute'},'Kode grup: '+S.grup+'. Rank 2 hanya melihat semua data tanpa ID. Rank 3 hanya melihat datanya sendiri.'),
+  return card('Kelola anggota',h('p',{class:'mute'},'Kode grup: '+S.kode+'. Rank 2 hanya melihat semua data tanpa ID. Rank 3 hanya melihat datanya sendiri.'),
     h('div',{class:'item'},baru,h('button',{class:'pri',onclick:()=>{const v=baru.value.trim();if(v)kirim({op:'tambahAnggota',nama:v},'Tambahkan anggota "'+v+'"?','Anggota ditambahkan.')}},'Tambah anggota')),
     S.anggota.map(a=>{
       let tampil=false;const teks=h('span',{class:'mute'},'ID: ••••••••');
@@ -230,14 +249,17 @@ function tabKelola(){
 }
 
 function tabAkun(){
-  const akun=S.tipe==='akun',kataId=akun?'sandi':'ID';
+  const i=h('input',{maxlength:12,value:S.kode,'aria-label':'Kode grup'});
+  const ubahKode=S.tipe==='akun'?card('Kode grup',h('p',{class:'mute'},'Dipakai anggota untuk masuk. Kalau diganti, kabari anggota.'),h('div',{class:'item'},i,
+    h('button',{onclick:()=>kirim({op:'kodeGrup',kode:i.value},'Ganti kode grup jadi '+i.value.toUpperCase()+'?','Kode grup diganti.')},'Simpan kode'))):null;
+  const akun=S.tipe!=='anggota',kataId=akun?'sandi':'ID';
   const[a,lama]=sandi((akun?'Kata sandi':'ID')+' lama',{required:''});
   const[b,baru]=sandi((akun?'Kata sandi':'ID')+' baru '+(akun?'(minimal 8)':'(8-12 huruf/angka)'),{required:'',minlength:8,maxlength:akun?100:12});
   const[c,ulang]=sandi('Ulangi yang baru',{required:''});
   const f=h('form',{class:'form'},a,b,c,h('button',{class:'pri'},'Ganti '+kataId));
   f.onsubmit=e=>{e.preventDefault();if(baru.value!==ulang.value){$('status').textContent='Isian baru tidak sama.';return}
     kirim({op:'gantiSandi',lama:lama.value,baru:baru.value},'Ganti '+kataId+' sekarang?',(akun?'Sandi':'ID')+' berhasil diganti.')};
-  return card('Ganti '+kataId,f);
+  return[ubahKode,card('Ganti '+kataId,f)];
 }
 
 function halaman(){
@@ -246,6 +268,7 @@ function halaman(){
   if(S.rank===1)daftar=[['anggota','Anggota'],['minta','Permintaan ('+tunggu.length+')'],['catat','Catat'],['riwayat','Riwayat'],['rekap','Rekap'],['keluar','Pengeluaran'],['kelola','Kelola'],['akun','Akun']];
   else if(S.rank===2)daftar=[['anggota','Anggota'],['riwayat','Riwayat'],['rekap','Rekap'],['keluar','Pengeluaran'],['catat','Ajukan'],['akun','Akun']];
   else daftar=[['catat','Ajukan'],['riwayat','Status'],['rekap','Rekap saya'],['akun','Akun']];
+  if(S.tipe==='pemantau')daftar=daftar.filter(x=>x[0]!=='catat');
   if(tabungan())daftar=daftar.filter(x=>x[0]!=='keluar');
   if(!daftar.some(x=>x[0]===tab))tab=S.rank===1&&!S.anggota.length?'kelola':daftar[0][0];
   const isi={anggota:tabAnggota,minta:()=>tabPermintaan(tunggu),catat:formBayar,riwayat,rekap,keluar:tabPengeluaran,kelola:tabKelola,akun:tabAkun}[tab]();
@@ -255,17 +278,61 @@ function halaman(){
     :[stat('Bayar bulan dipilih',rp(total('setor',bulan,S.saya))),stat('Total pembayaran saya',rp(total('setor','',S.saya)))];
   else kartu=tabungan()?[stat('Saldo grup',rp(saldo())),stat('Setoran bulan dipilih',rp(total('setor',bulan))),stat('Penarikan bulan dipilih',rp(total('tarik',bulan))),stat('Menunggu',String(tunggu.length))]
     :[stat('Sisa dana',rp(total('setor','')-keluarTotal(''))),stat('Masuk bulan dipilih',rp(total('setor',bulan))),stat('Keluar bulan dipilih',rp(keluarTotal(bulan))),stat('Menunggu',String(tunggu.length))];
-  return[h('div',{class:'stats'},kartu),h('nav',{},daftar.map(([v,t])=>h('button',{'aria-pressed':String(tab===v),onclick:()=>{tab=v;$('status').textContent='';gambar()}},t))),isi];
+  if(S.rank===3&&!tabungan()){const ok=total('setor',bulan,S.saya);
+    kartu.unshift(stat('Status bulan dipilih',ok?'Sudah bayar':S.transaksi.some(t=>t.status==='menunggu'&&t.date.startsWith(bulan))?'Menunggu':'Belum bayar'))}
+  const bagikan=['anggota','riwayat','rekap','keluar'].includes(tab)?barBagikan(daftar.find(x=>x[0]===tab)[1]):null;
+  return[h('div',{class:'stats'},kartu),h('nav',{},daftar.map(([v,t])=>h('button',{'aria-pressed':String(tab===v),onclick:()=>{tab=v;$('status').textContent='';gambar()}},t))),bagikan,isi];
+}
+
+// ambil isi tabel di layar (tanpa kolom tombol, tidak pernah berisi ID rahasia)
+function isiLayar(){
+  return[...$('app').querySelectorAll('.card')].filter(c=>c.querySelector('table')).map(c=>{
+    const t=c.querySelector('table'),kepala=[...t.tHead.rows[0].cells].map(x=>x.textContent);
+    const kolom=kepala.map((k,i)=>i).filter(i=>kepala[i]&&kepala[i]!=='Bukti');
+    return{judul:c.querySelector('h2').textContent,kepala:kolom.map(i=>kepala[i]),
+      baris:[...t.tBodies[0].rows].filter(r=>r.cells.length===kepala.length).map(r=>kolom.map(i=>r.cells[i].textContent))}});
+}
+function teksBagikan(){
+  let s=S.namaGrup+'\n';
+  for(const b of isiLayar()){s+='\n'+b.judul+'\n';
+    for(const r of b.baris)s+='• '+r[0]+' | '+r.slice(1).map((v,i)=>v&&v!=='–'?b.kepala[i+1]+': '+v:null).filter(Boolean).join(', ')+'\n';
+    if(!b.baris.length)s+='Belum ada data\n'}
+  return s.length>1800?s.slice(0,1800)+'\n… (terpotong, lengkapnya pakai Unduh)':s;
+}
+function unduh(){
+  const aman=v=>'"'+(/^[=+\-@\t\r]/.test(v)?"'":'')+v.replace(/"/g,'""')+'"';
+  const csv=isiLayar().map(b=>[[b.judul],b.kepala,...b.baris].map(r=>r.map(aman).join(';')).join('\r\n')).join('\r\n\r\n');
+  const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+  h('a',{href:url,download:S.namaGrup.replace(/[^\w ]/g,'')+' '+tab+' '+bulan+'.csv'}).click();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function barBagikan(judul){
+  const link=(teks,buat)=>h('a',{href:'#',target:'_blank',rel:'noopener',onclick:e=>{e.currentTarget.href=buat()}},teks);
+  return h('div',{class:'bagi'},link('WhatsApp',()=>'https://wa.me/?text='+encodeURIComponent(teksBagikan())),
+    link('Gmail',()=>'https://mail.google.com/mail/?view=cm&fs=1&su='+encodeURIComponent(judul+' - '+S.namaGrup)+'&body='+encodeURIComponent(teksBagikan())),
+    h('button',{onclick:()=>window.print()},'Cetak / PDF'),h('button',{onclick:unduh},'Unduh (Excel)'));
+}
+
+function halamanPemantau(){
+  const[a,kode]=input('Kode grup',{required:'',maxlength:12}),[b,r]=sandi('ID rahasia kamu (rank 2) di grup itu',{required:'',maxlength:12});
+  const f=h('form',{class:'form'},a,b,h('button',{class:'pri'},'Sambungkan'));
+  f.onsubmit=e=>{e.preventDefault();kirim({op:'tautkan',kode:kode.value,rahasia:r.value},'Sambungkan grup '+kode.value.toUpperCase()+'?','Grup tersambung.')};
+  const pilihan=card('Grup tersambung ('+S.daftarGrup.length+'/3)',
+    S.daftarGrup.map(g=>h('div',{class:'item'},h('b',{},g.namaGrup+' · '+g.kode),h('span',{},rp(g.sisa)),
+      h('button',{'aria-pressed':String(g.grup===S.grup),onclick:()=>{grupDipilih=g.grup;kirim({op:'muat'})}},'Lihat'),
+      h('button',{onclick:()=>kirim({op:'lepas',hapus:g.grup},'Lepas grup '+g.namaGrup+'?','Grup dilepas.')},'Lepas'))),
+    S.daftarGrup.length<3?f:null);
+  return[pilihan,S.grup?halaman():tabAkun()];
 }
 
 function gambar(){
   const kegunaan=S&&(S.jenis==='custom'?S.namaJenis:KEGUNAAN[S.jenis]);
   $('judul').textContent=S?S.namaGrup:'Tabungan bersama';
-  $('sub').textContent=S?kegunaan+' · '+RANK[S.rank]+(S.tipe==='anggota'?' · '+orang(S.saya).nama:'')+' · kode '+S.grup:'Tabungan, kas, dan iuran grup';
+  $('sub').textContent=S?kegunaan+' · '+RANK[S.rank]+(S.tipe==='anggota'?' · '+orang(S.saya).nama:'')+(S.kode?' · kode '+S.kode:''):'Tabungan, kas, dan iuran grup';
   if(S){const m=h('input',{type:'month',value:bulan,'aria-label':'Bulan',onchange:e=>{bulan=e.target.value||today.slice(0,7);gambar()}});
     $('kanan').replaceChildren(m,' ',h('button',{onclick:()=>kirim({op:'muat'},null,'Data diperbarui.')},'Muat ulang'),' ',h('button',{onclick:()=>keluar()},'Keluar'))}
   else $('kanan').replaceChildren();
-  $('app').replaceChildren(...[S?halaman():halamanMasuk()].flat(3).filter(Boolean));
+  $('app').replaceChildren(...[S?(S.tipe==='pemantau'?halamanPemantau():halaman()):halamanMasuk()].flat(3).filter(Boolean));
 }
 if(token)try{S=JSON.parse(sessionStorage.getItem('data'))}catch(e){}
 if(S&&!S.rank)S=null;
