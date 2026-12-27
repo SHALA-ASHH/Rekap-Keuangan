@@ -36,7 +36,7 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 <div class="head"><div><h1 id="judul">Tabungan bersama</h1><div class="mute" id="sub"></div></div><div id="kanan"></div></div>
 <div class="mute" id="status" role="status" aria-live="polite"></div>
 <div id="app"></div>
-<footer class="mute" style="text-align:center;margin-top:24px">&copy; <span id="tahun"></span> <span id="pemilik"></span>.</footer>
+<footer class="mute" style="text-align:center;margin-top:24px">&copy; <span id="tahun"></span> <span id="pemilik"></span> </footer>
 <dialog id="dlg"><form method="dialog"><p id="tanya" style="white-space:pre-line"></p><img class="bukti" id="gambar" alt="Bukti transaksi" hidden><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button value="tidak" id="tidak">Tidak</button><button class="pri" value="ya" id="ya">Ya</button></div></form></dialog>
 </main>
 <div id="cetak"></div>
@@ -124,7 +124,7 @@ function halamanMasuk(){
   const ganti=(ke,teks)=>h('button',{type:'button',onclick:()=>{mulai=ke;$('status').textContent='';gambar()}},teks);
   if(mulai==='masuk'){
     const[a,u]=input('Username atau kode grup',{required:'',maxlength:20,autocomplete:'username',autocapitalize:'none'}),[b,p]=sandi('Kata sandi atau ID rahasia',{required:'',autocomplete:'current-password'});
-    f.append(a,b,h('button',{class:'pri'},'Masuk'),ganti('daftar','Belum punya akun? Daftar'),h('div',{class:'mute'},'Lupa sandi atau ID? Hubungi pengelola grup atau pemilik website.'));
+    f.append(a,b,h('button',{class:'pri'},'Masuk'),ganti('daftar','Belum punya akun? Daftar'),h('div',{class:'mute'},'Lupa sandi atau ID? Hayolohh gimana'));
     f.onsubmit=e=>{e.preventDefault();kirim({op:'masuk',nama:u.value.trim(),pass:p.value})};
   }else{
     const[t,tipe]=pilih('Daftar sebagai',[['pengelola','Pengelola grup'],['pemantau','Akun khusus pemantauan']]);
@@ -187,14 +187,15 @@ function riwayat(){
 }
 
 function rekap(){
+  const pantau=S.tipe==='pemantau';
   const y=bulan.slice(0,4),semua=S.rank<3;
   const perBulan=type=>card('Rekap '+kata(type).toLowerCase()+' '+y,tabel(['Nama',...BULAN,'Total '+y,...(tabungan()?['Saldo akhir']:[])],
     [...S.anggota.map(a=>[a.nama,...BULAN.map((_,i)=>{const v=total(type,y+'-'+pad(i+1),a.id);return v?rp(v):'–'}),rp(total(type,y,a.id)),...(tabungan()?[h('td',{class:'disetujui'},rp(saldo(a.id)))]:[])]),
      ...(semua?[['TOTAL',...BULAN.map((_,i)=>rp(total(type,y+'-'+pad(i+1)))),rp(total(type,y)),...(tabungan()?[rp(saldo())]:[])]]:[])]));
   if(!tabungan())return[perBulan('setor')];
-  const akhir=card('Saldo akhir per anggota',h('p',{class:'mute'},'Cek kolom "Bisa ditarik" sebelum transfer.'),
-    tabel(['Nama','Total setor','Total tarik','Saldo akhir','Menunggu ditarik','Bisa ditarik'],
-    S.anggota.map(a=>[a.nama,rp(total('setor','',a.id)),rp(total('tarik','',a.id)),h('td',{class:'disetujui'},rp(saldo(a.id))),rp(tertahan(a.id)),rp(saldo(a.id)-tertahan(a.id))])));
+  const akhir=card('Saldo akhir per anggota',pantau?null:h('p',{class:'mute'},'Cek kolom "Bisa ditarik" sebelum transfer.'),
+    tabel(['Nama','Total setor','Total tarik','Saldo akhir',...(pantau?[]:['Menunggu ditarik','Bisa ditarik'])],
+    S.anggota.map(a=>[a.nama,rp(total('setor','',a.id)),rp(total('tarik','',a.id)),h('td',{class:'disetujui'},rp(saldo(a.id))),...(pantau?[]:[rp(tertahan(a.id)),rp(saldo(a.id)-tertahan(a.id))])])));
   return[akhir,perBulan('setor'),perBulan('tarik')];
 }
 
@@ -269,8 +270,9 @@ function halaman(){
   if(S.rank===1)daftar=[['anggota','Anggota'],['minta','Permintaan ('+tunggu.length+')'],['catat','Catat'],['riwayat','Riwayat'],['rekap','Rekap'],['keluar','Pengeluaran'],['kelola','Kelola'],['akun','Akun']];
   else if(S.rank===2)daftar=[['anggota','Anggota'],['riwayat','Riwayat'],['rekap','Rekap'],['keluar','Pengeluaran'],['catat','Ajukan'],['akun','Akun']];
   else daftar=[['catat','Ajukan'],['riwayat','Status'],['rekap','Rekap saya'],['akun','Akun']];
-  if(S.tipe==='pemantau')daftar=daftar.filter(x=>x[0]!=='catat');
+  if(S.tipe==='pemantau')daftar=[['rekap','Rekap']];
   if(tabungan())daftar=daftar.filter(x=>x[0]!=='keluar');
+  const pantau=S.tipe==='pemantau';
   if(!daftar.some(x=>x[0]===tab))tab=S.rank===1&&!S.anggota.length?'kelola':daftar[0][0];
   const isi={anggota:tabAnggota,minta:()=>tabPermintaan(tunggu),catat:formBayar,riwayat,rekap,keluar:tabPengeluaran,kelola:tabKelola,akun:tabAkun}[tab]();
   let kartu;
@@ -279,10 +281,11 @@ function halaman(){
     :[stat('Bayar bulan dipilih',rp(total('setor',bulan,S.saya))),stat('Total pembayaran saya',rp(total('setor','',S.saya)))];
   else kartu=tabungan()?[stat('Saldo grup',rp(saldo())),stat('Setoran bulan dipilih',rp(total('setor',bulan))),stat('Penarikan bulan dipilih',rp(total('tarik',bulan))),stat('Menunggu',String(tunggu.length))]
     :[stat('Sisa dana',rp(total('setor','')-keluarTotal(''))),stat('Masuk bulan dipilih',rp(total('setor',bulan))),stat('Keluar bulan dipilih',rp(keluarTotal(bulan))),stat('Menunggu',String(tunggu.length))];
+  if(pantau)kartu=kartu.slice(0,3);
   if(S.rank===3&&!tabungan()){const ok=total('setor',bulan,S.saya);
     kartu.unshift(stat('Status bulan dipilih',ok?'Sudah bayar':S.transaksi.some(t=>t.status==='menunggu'&&t.date.startsWith(bulan))?'Menunggu':'Belum bayar'))}
   const bagikan=['anggota','riwayat','rekap','keluar'].includes(tab)?barBagikan(daftar.find(x=>x[0]===tab)[1]):null;
-  return[h('div',{class:'stats'},kartu),h('nav',{},daftar.map(([v,t])=>h('button',{'aria-pressed':String(tab===v),onclick:()=>{tab=v;$('status').textContent='';gambar()}},t))),bagikan,isi];
+  return[h('div',{class:'stats'},kartu),h('nav',{},daftar.map(([v,t])=>h('button',{'aria-pressed':String(tab===v),onclick:()=>{tab=v;$('status').textContent='';gambar()}},t))),bagikan,isi,pantau&&!tabungan()?tabPengeluaran():null];
 }
 
 // ambil isi tabel di layar (tanpa kolom tombol, tidak pernah berisi ID rahasia)
@@ -349,12 +352,12 @@ function halamanPemantau(){
   const[a,kode]=input('Kode grup',{required:'',maxlength:12}),[b,r]=sandi('ID rahasia kamu di grup itu',{required:'',maxlength:12});
   const f=h('form',{class:'form'},a,b,h('button',{class:'pri'},'Sambungkan'));
   f.onsubmit=e=>{e.preventDefault();kirim({op:'tautkan',kode:kode.value,rahasia:r.value},'Sambungkan grup '+kode.value.toUpperCase()+'?','Grup tersambung.')};
-  const pilihan=card('Grup tersambung ('+S.daftarGrup.length+'/3)',
+  const pilihan=card('Grup tersambung ('+S.daftarGrup.length+'/6)',
     S.daftarGrup.map(g=>h('div',{class:'item'},h('b',{},g.namaGrup+' · '+g.kode),h('span',{},rp(g.sisa)),
       h('button',{'aria-pressed':String(g.grup===S.grup),onclick:()=>{grupDipilih=g.grup;kirim({op:'muat'})}},'Lihat'),
       h('button',{onclick:()=>kirim({op:'lepas',hapus:g.grup},'Lepas grup '+g.namaGrup+'?','Grup dilepas.')},'Lepas'))),
-    S.daftarGrup.length<3?f:null);
-  return[pilihan,S.grup?halaman():tabAkun()];
+    S.daftarGrup.length<6?f:null);
+  return[pilihan,S.grup?halaman():null];
 }
 
 function gambar(){
