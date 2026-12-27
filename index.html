@@ -24,7 +24,8 @@ nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}button[aria-pressed=true
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(340px,92vw)}
 .head{display:flex;gap:10px;justify-content:space-between;align-items:start;flex-wrap:wrap}
 </style>
-<style>.pw{display:flex;gap:6px}.pw input{flex:1}img.bukti{max-width:100%;border-radius:8px}dialog{max-height:90vh}.bagi{margin-top:12px}.bagi summary{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--card);font-weight:600}
+<style>.pw{display:flex;gap:6px}.pw input{flex:1}img.bukti{max-width:100%;border-radius:8px}dialog{max-height:90vh}.pilihan{display:flex;flex-wrap:wrap;gap:6px}.pilihan label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--ink);font-size:14px}.pilihan input{margin:0}.form .ingat{display:flex;align-items:center;gap:8px}
+.bagi{margin-top:12px}.bagi summary{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--card);font-weight:600}
 .bagi div{display:grid;gap:6px;margin-top:6px}.bagi a,.bagi button{border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--card);color:inherit;text-decoration:none;text-align:left}
 #cetak{display:none}
 @media print{@page{size:A4 landscape;margin:12mm}body{background:#fff;color:#000}main,dialog{display:none!important}#cetak{display:block}
@@ -52,7 +53,9 @@ const tgl=d=>d.split('-').reverse().join('/');
 const BULAN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const KEGUNAAN={tabungan:'Menabung bersama',kas:'Uang kas',duka:'Uang duka',kado:'Uang kado',custom:'Lainnya (tulis sendiri)'};
 const AKSES={1:'Pengelola',2:'Pemantau (lihat saja)',3:'Anggota'};
-let token=sessionStorage.getItem('token'),grupDipilih=sessionStorage.getItem('grup')||'',S=null,tab='',mulai='masuk',bulan=today.slice(0,7),sibuk=false;
+// tetap masuk: token disimpan di perangkat kalau dicentang
+const ambil=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+let ingat=!!ambil('token'),token=ambil('token')||sessionStorage.getItem('token'),grupDipilih=sessionStorage.getItem('grup')||'',S=null,tab='',mulai='masuk',bulan=today.slice(0,7),sibuk=false;
 $('tahun').textContent=now.getFullYear();$('pemilik').textContent=CFG.pemilik;
 
 // teks selalu aman: tidak pernah dibaca sebagai HTML
@@ -77,7 +80,7 @@ async function api(body){
   const r=await fetch(CFG.apiUrl,{method:'POST',body:JSON.stringify({grupDipilih,...body,token})});
   const j=await r.json();
   if(!j.ok){const e=new Error(j.error);e.kode=j.kode;throw e}return j}
-function keluar(pesan){grupDipilih='';token=null;S=null;tab='';sessionStorage.clear();$('status').textContent=pesan||'';gambar()}
+function keluar(pesan){grupDipilih='';token=null;S=null;tab='';sessionStorage.clear();try{localStorage.removeItem('token')}catch(e){}ingat=false;$('status').textContent=pesan||'';gambar()}
 const gagal=e=>{if(e.kode==='sesi')keluar(e.message);else $('status').textContent=e.message==='Failed to fetch'?'Tidak bisa menghubungi server. Cek config.js dan koneksi.':e.message};
 async function kirim(body,konfirmasi,sukses){
   if(sibuk)return;
@@ -85,7 +88,9 @@ async function kirim(body,konfirmasi,sukses){
   sibuk=true;$('status').textContent='Memproses…';
   try{
     const j=await api(body);
-    if(j.token){token=j.token;sessionStorage.setItem('token',token);tab=''}
+    if(j.token){token=j.token;
+      try{sessionStorage.setItem('token',token);if(ingat)localStorage.setItem('token',token);else localStorage.removeItem('token')}catch(e){}}
+    if(['masuk','daftar','daftarPemantau'].includes(body.op))tab='';
     S=j.state;grupDipilih=S.grup;sessionStorage.setItem('grup',S.grup);try{sessionStorage.setItem('data',JSON.stringify(S))}catch(e){}
     $('status').textContent=sukses||'';
     // muat di belakang layar: jangan hapus isian yang sedang diketik
@@ -124,8 +129,9 @@ function halamanMasuk(){
   const ganti=(ke,teks)=>h('button',{type:'button',onclick:()=>{mulai=ke;$('status').textContent='';gambar()}},teks);
   if(mulai==='masuk'){
     const[a,u]=input('Username atau kode grup',{required:'',maxlength:20,autocomplete:'username',autocapitalize:'none'}),[b,p]=sandi('Kata sandi atau ID rahasia',{required:'',autocomplete:'current-password'});
-    f.append(a,b,h('button',{class:'pri'},'Masuk'),ganti('daftar','Belum punya akun? Daftar'),h('div',{class:'mute'},'Lupa sandi atau ID? Hayolohh gimana'));
-    f.onsubmit=e=>{e.preventDefault();kirim({op:'masuk',nama:u.value.trim(),pass:p.value})};
+    const centang=h('input',{type:'checkbox'});centang.checked=true;
+    f.append(a,b,h('label',{class:'ingat'},centang,'Tetap masuk di perangkat ini'),h('button',{class:'pri'},'Masuk'),ganti('daftar','Belum punya akun? Daftar'),h('div',{class:'mute'},'Lupa sandi atau ID? Hubungi pengelola grup atau pemilik website.'));
+    f.onsubmit=e=>{e.preventDefault();ingat=centang.checked;kirim({op:'masuk',nama:u.value.trim(),pass:p.value})};
   }else{
     const[t,tipe]=pilih('Daftar sebagai',[['pengelola','Pengelola grup'],['pemantau','Akun khusus pemantauan']]);
     const[j,jenis]=pilih('Kegunaan',Object.entries(KEGUNAAN)),[k,custom]=input('Nama kegunaan',{maxlength:30,placeholder:'Contoh: Iuran arisan'});
@@ -138,42 +144,64 @@ function halamanMasuk(){
     f.append(t,j,k,d,kg,a,b,c,h('button',{class:'pri'},'Daftar'),ganti('masuk','Sudah punya akun? Masuk'));
     f.onsubmit=e=>{e.preventDefault();
       if(p.value!==p2.value){$('status').textContent='Kata sandi tidak sama.';return}
+      ingat=true;
       if(tipe.value==='pemantau')return kirim({op:'daftarPemantau',user:u.value,pass:p.value},'Daftarkan akun pemantauan "'+u.value+'"?','Akun dibuat. Sambungkan grup di bawah.');
       kirim({op:'daftar',jenis:jenis.value,namaJenis:custom.value,namaGrup:g.value,kode:kode.value,user:u.value,pass:p.value},'Daftarkan grup "'+g.value+'" ('+(jenis.value==='custom'?custom.value:KEGUNAAN[jenis.value])+')?','Pendaftaran berhasil. Tambahkan anggota di menu Kelola.')};
   }
   return[card(mulai==='masuk'?'Masuk':'Daftar akun',f)];
 }
 
-// form setoran / pembayaran / penarikan
+// form setoran / pembayaran / penarikan (bisa banyak anggota dan banyak bulan)
+function centangList(opsi,terpilih,ubah){
+  return h('div',{class:'pilihan'},opsi.map(([v,t])=>{const c=h('input',{type:'checkbox',value:v});c.checked=terpilih.has(v);
+    c.onchange=()=>{c.checked?terpilih.add(v):terpilih.delete(v);ubah()};return h('label',{},c,t)}));
+}
 function formBayar(){
-  const bos=S.rank===1;
-  const[a,who]=bos?pilih('Anggota',S.anggota.map(x=>[x.id,x.nama])):[null,null];
+  const bos=S.rank===1,orangnya=new Set(bos?[]:[S.saya]),bln=new Set([today.slice(0,7)]);
   const[b,type]=tabungan()?pilih('Jenis',[['setor','Setoran'],['tarik','Penarikan']]):[null,{value:'setor'}];
   const[c,amount]=input('Jumlah (Rp)',{inputmode:'numeric',required:'',autocomplete:'off'});
-  const[d,date]=input('Tanggal',{type:'date',required:'',value:today});
+  const[d,date]=input('Tanggal bayar',{type:'date',required:'',value:today});
   const[e,note]=input('Catatan (opsional)',{maxlength:120});
   const wajib=!bos&&!tabungan();
   const[g,foto]=input('Foto bukti '+(wajib?'(wajib)':'(opsional)'),{type:'file',accept:'image/*',required:wajib?'':false});
-  const info=h('div',{class:'mute'});
-  const cek=()=>{if(!tabungan())return;const id=bos?who.value:S.saya;
-    info.textContent=id?'Saldo '+orang(id).nama+': '+rp(saldo(id))+(tertahan(id)?' · menunggu ditarik '+rp(tertahan(id)):''):''};
-  if(bos)who.onchange=cek;cek();
-  const f=h('form',{class:'form'},a,info,b,c,d,e,g,h('button',{class:'pri'},bos?'Simpan':'Kirim pengajuan'));
-  f.onsubmit=async ev=>{ev.preventDefault();const n=angka(amount.value);
-    if(!n||(bos&&!who.value)){$('status').textContent='Isi anggota dan jumlah dulu.';return}
+  const info=h('div',{class:'mute'}),ringkas=h('b',{}),wadahOrang=h('div',{}),wadahBulan=h('div',{});
+  const tarik=()=>type.value==='tarik';
+  const hitung=()=>{const n=angka(amount.value),kali=orangnya.size*(tarik()?1:bln.size);
+    ringkas.textContent=n&&kali?(bos?orangnya.size+' anggota':'')+(!tarik()?(bos?' × ':'')+bln.size+' bulan':'')+' · total '+rp(n*kali):'';
+    info.textContent=tabungan()?[...orangnya].map(id=>orang(id).nama+': saldo '+rp(saldo(id))).join(' · '):''};
+  const gambarOrang=()=>{if(!bos)return;
+    const semua=h('button',{type:'button',class:'sm',onclick:()=>{const penuh=orangnya.size===S.anggota.length;S.anggota.forEach(a=>penuh?orangnya.delete(a.id):orangnya.add(a.id));gambarOrang();hitung()}},'Pilih semua / kosongkan');
+    wadahOrang.replaceChildren(h('div',{class:'mute'},'Anggota (boleh lebih dari satu) '),semua,centangList(S.anggota.map(a=>[a.id,a.nama]),orangnya,hitung))};
+  let tahun=Number(today.slice(0,4));
+  const gambarBulan=()=>{wadahBulan.hidden=tarik();
+    const geser=(n,t)=>h('button',{type:'button',class:'sm',onclick:()=>{tahun+=n;gambarBulan()}},t);
+    const dipilih=[...bln].sort().map(v=>BULAN[Number(v.slice(5))-1]+' '+v.slice(0,4)).join(', ');
+    wadahBulan.replaceChildren(h('div',{class:'mute'},'Untuk bulan (boleh lebih dari satu)'),h('div',{},geser(-1,'‹'),' '+tahun+' ',geser(1,'›')),
+      centangList(BULAN.map((t,i)=>[tahun+'-'+pad(i+1),t]),bln,()=>{gambarBulan();hitung()}),h('div',{class:'mute'},'Dipilih: '+(dipilih||'belum ada')))};
+  type.onchange=()=>{gambarBulan();hitung()};amount.oninput=hitung;
+  gambarOrang();gambarBulan();hitung();
+  const f=h('form',{class:'form'},bos?wadahOrang:null,info,b,c,wadahBulan,d,e,g,ringkas,h('button',{class:'pri'},bos?'Simpan':'Kirim pengajuan'));
+  f.onsubmit=async ev=>{ev.preventDefault();const n=angka(amount.value),ids=[...orangnya],bulanDipilih=tarik()?[]:[...bln].sort();
+    if(!n||!ids.length||(!tarik()&&!bulanDipilih.length)){$('status').textContent='Isi anggota, bulan, dan jumlah dulu.';return}
     let gbr='';try{if(foto.files[0])gbr=await kecilkan(foto.files[0])}catch(er){$('status').textContent=er.message;return}
-    kirim({op:'bayar',memberId:bos?who.value:null,type:type.value,amount:n,date:date.value,note:note.value,foto:gbr},
-      (bos?'Simpan ':'Ajukan ')+kata(type.value).toLowerCase()+' '+rp(n)+(bos?' untuk '+orang(who.value).nama:'')+'?',
+    const sudah=tabungan()?[]:ids.filter(id=>bulanDipilih.some(m=>total('setor',m,id))).map(id=>orang(id).nama);
+    kirim({op:'bayar',memberIds:ids,bulan:bulanDipilih,type:type.value,amount:n,date:date.value,note:note.value,foto:gbr},
+      (bos?'Simpan ':'Ajukan ')+kata(type.value).toLowerCase()+' '+rp(n)+(tarik()?' per anggota':' per anggota per bulan')+'?\n\n'+
+      (bos?'Anggota: '+ids.map(id=>orang(id).nama).join(', ')+'\n':'')+(tarik()?'':'Bulan: '+bulanDipilih.map(v=>BULAN[Number(v.slice(5))-1]+' '+v.slice(0,4)).join(', ')+'\n')+
+      'Total: '+rp(n*ids.length*(tarik()?1:bulanDipilih.length))+(sudah.length?'\n\nPerhatian, sudah pernah bayar di bulan itu: '+sudah.join(', '):''),
       bos?'Tersimpan.':'Terkirim. Status: menunggu persetujuan.')};
   return card(bos?'Catat transaksi':tabungan()?'Ajukan setoran atau penarikan':'Ajukan pembayaran',bos&&!S.anggota.length?h('p',{},'Tambahkan anggota dulu di menu Kelola.'):f);
 }
 
 function tabPermintaan(tunggu){
-  return card('Permintaan menunggu',tunggu.length?urut(tunggu).map(t=>{
+  // gabungkan beberapa bulan dari satu pengajuan
+  const grup=[...tunggu.reduce((m,t)=>m.set(t.batch||t.id,[...(m.get(t.batch||t.id)||[]),t]),new Map()).values()].sort((a,b)=>b[0].at-a[0].at);
+  return card('Permintaan menunggu',grup.length?grup.map(isi=>{
+    const t={...isi[0],amount:jumlah(isi)},periode=isi.length>1?isi.map(x=>BULAN[Number(x.date.slice(5,7))-1]+' '+x.date.slice(0,4)).sort().join(', '):'';
     const alasan=h('input',{placeholder:'Alasan (kalau ditolak)',maxlength:120,'aria-label':'Alasan'});
     const proses=setuju=>kirim({op:'proses',id:t.id,setuju,alasan:alasan.value},(setuju?'Setujui ':'Tolak ')+kata(t.type).toLowerCase()+' '+rp(t.amount)+' dari '+orang(t.memberId).nama+'?'+
       (setuju&&t.type==='tarik'?'\n\nSaldo sekarang: '+rp(saldo(t.memberId))+'\nTransfer: '+rp(t.amount)+'\nSisa saldo: '+rp(saldo(t.memberId)-t.amount):''),setuju?'Disetujui.':'Ditolak.');
-    return h('div',{class:'item'},h('b',{},orang(t.memberId).nama+' · '+kata(t.type)+' '+rp(t.amount)),h('span',{class:'mute'},tgl(t.date)+(t.note?' · '+t.note:'')),
+    return h('div',{class:'item'},h('b',{},orang(t.memberId).nama+' · '+kata(t.type)+' '+rp(t.amount)),h('span',{class:'mute'},tgl(t.dibayar||t.date)+(periode?' · untuk '+periode:'')+(t.note?' · '+t.note:'')),
       t.type==='tarik'?h('span',{class:'menunggu'},'Saldo '+rp(saldo(t.memberId))+' → sisa '+rp(saldo(t.memberId)-t.amount)):null,
       tombolFoto('transaksi',t),alasan,h('button',{class:'pri',onclick:()=>proses(true)},'Setujui'),h('button',{onclick:()=>proses(false)},'Tolak'))}):h('p',{},'Tidak ada permintaan.'));
 }
@@ -182,7 +210,7 @@ function riwayat(){
   const bos=S.rank===1,semua=S.rank<3;
   const list=semua?S.transaksi.filter(t=>t.date.startsWith(bulan)):S.transaksi;
   return card(semua?'Riwayat bulan dipilih':'Status pengajuan dan riwayat',tabel(['Tanggal',...(semua?['Nama']:[]),'Jenis','Jumlah','Status','Keterangan','Bukti',...(bos?['']:[])],
-    urut(list).map(t=>[tgl(t.date),...(semua?[orang(t.memberId).nama]:[]),kata(t.type),rp(t.amount),lencana(t),t.alasan||t.note||'',tombolFoto('transaksi',t),
+    urut(list).map(t=>[tgl(t.date),...(semua?[orang(t.memberId).nama]:[]),kata(t.type),rp(t.amount),lencana(t),[t.alasan||t.note,t.dibayar&&t.dibayar.slice(0,7)!==t.date.slice(0,7)?'dibayar '+tgl(t.dibayar):''].filter(Boolean).join(' · '),tombolFoto('transaksi',t),
       ...(bos?[h('button',{class:'sm',onclick:()=>kirim({op:'hapusTransaksi',id:t.id},'Hapus '+kata(t.type).toLowerCase()+' '+rp(t.amount)+' '+orang(t.memberId).nama+'?','Dihapus.')},'Hapus')]:[])])));
 }
 
